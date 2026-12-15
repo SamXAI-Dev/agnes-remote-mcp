@@ -9,6 +9,7 @@ interface Env {
 }
 
 const BASE = "https://apihub.agnes-ai.com/v1";
+const HUB = "https://apihub.agnes-ai.com";
 
 function createServer(env: Env) {
   const server = new McpServer({
@@ -17,11 +18,11 @@ function createServer(env: Env) {
   });
 
   async function agnes(
-    path: string,
+    url: string,
     method: string,
     body?: unknown
   ) {
-    const response = await fetch(BASE + path, {
+    const response = await fetch(url, {
       method,
       headers: {
         Authorization: `Bearer ${env.AGNES_API_KEY}`,
@@ -52,13 +53,17 @@ function createServer(env: Env) {
       })
     },
     async ({ prompt, size, n }) => {
-      const data = await agnes("/images/generations", "POST", {
-        model: "agnes-image-2.1-flash",
-        prompt,
-        size,
-        ...(n > 1 ? { n } : {}),
-        extra_body: { response_format: "url" }
-      });
+      const data = await agnes(
+        `${BASE}/images/generations`,
+        "POST",
+        {
+          model: "agnes-image-2.1-flash",
+          prompt,
+          size,
+          ...(n > 1 ? { n } : {}),
+          extra_body: { response_format: "url" }
+        }
+      );
 
       return {
         content: [{
@@ -82,10 +87,14 @@ function createServer(env: Env) {
       })
     },
     async (args) => {
-      const data = await agnes("/videos", "POST", {
-        model: "agnes-video-v2.0",
-        ...args
-      });
+      const data = await agnes(
+        `${BASE}/videos`,
+        "POST",
+        {
+          model: "agnes-video-v2.0",
+          ...args
+        }
+      );
 
       return {
         content: [{
@@ -108,15 +117,19 @@ function createServer(env: Env) {
       })
     },
     async ({ prompt, image, num_frames, frame_rate }) => {
-      const data = await agnes("/videos", "POST", {
-        model: "agnes-video-v2.0",
-        prompt,
-        image,
-        width: 1152,
-        height: 768,
-        num_frames,
-        frame_rate
-      });
+      const data = await agnes(
+        `${BASE}/videos`,
+        "POST",
+        {
+          model: "agnes-video-v2.0",
+          prompt,
+          image,
+          width: 1152,
+          height: 768,
+          num_frames,
+          frame_rate
+        }
+      );
 
       return {
         content: [{
@@ -141,15 +154,11 @@ function createServer(env: Env) {
         throw new Error("Provide video_id or task_id.");
       }
 
-      const data = video_id
-        ? await agnes(
-            `/agnesapi?video_id=${encodeURIComponent(video_id)}`,
-            "GET"
-          )
-        : await agnes(
-            `/videos/${encodeURIComponent(task_id!)}`,
-            "GET"
-          );
+      const url = video_id
+        ? `${HUB}/agnesapi?video_id=${encodeURIComponent(video_id)}`
+        : `${BASE}/videos/${encodeURIComponent(task_id!)}`;
+
+      const data = await agnes(url, "GET");
 
       return {
         content: [{
@@ -167,7 +176,7 @@ export default {
   fetch(request: Request, env: Env, ctx: ExecutionContext) {
     if (
       !env.MCP_ACCESS_TOKEN ||
-      request.headers.get("X-MCP-Access") !== env.MCP_ACCESS_TOKEN
+      request.headers.get("x-api-key") !== env.MCP_ACCESS_TOKEN
     ) {
       return new Response("Unauthorized", { status: 401 });
     }
@@ -176,3 +185,4 @@ export default {
     return handler(request, env, ctx);
   }
 };
+          
